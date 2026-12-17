@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sortir Air 3D - Puzzle Warna</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+* { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; font-family: 'Poppins', sans-serif; }
+
+/* === LATAR HITAM + EFEK CAHAYA === */
+body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; touch-action: manipulation; }
+
+#light-fx { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: #000; }
+#light-fx::before { /* sorot cahaya utama dari atas */
+  content: ""; position: absolute; left: 50%; top: -25%; width: 150vmax; height: 90vmax; transform: translateX(-50%);
+  background: radial-gradient(ellipse at 50% 30%, rgba(120,170,255,0.28) 0%, rgba(80,90,255,0.12) 30%, transparent 62%);
+  animation: breathe 7s ease-in-out infinite;
+}
+#light-fx::after { /* pendar lantai di bawah tabung */
+  content: ""; position: absolute; left: 50%; bottom: -30%; width: 120vmax; height: 70vmax; transform: translateX(-50%);
+  background: radial-gradient(ellipse at 50% 80%, rgba(0,240,255,0.16) 0%, rgba(255,43,214,0.08) 35%, transparent 65%);
+  animation: breathe 9s ease-in-out infinite reverse;
+}
+.orb { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .5; animation: drift 16s ease-in-out infinite; }
+.orb.o1 { width: 42vmax; height: 42vmax; left: -12vmax; top: 8%; background: rgba(255,43,214,0.35); }
+.orb.o2 { width: 38vmax; height: 38vmax; right: -12vmax; top: 30%; background: rgba(0,240,255,0.32); animation-delay: -5s; }
+.orb.o3 { width: 34vmax; height: 34vmax; left: 25%; bottom: -16vmax; background: rgba(255,200,0,0.22); animation-delay: -9s; }
+@keyframes breathe { 0%,100% { opacity: .75; } 50% { opacity: 1; } }
+@keyframes drift { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(5vmax,-4vmax) scale(1.15); } }
+
+#game-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 1; touch-action: none; }
+
+.glass-panel { background: rgba(255,255,255,0.09); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.22); box-shadow: 0 12px 32px rgba(0,0,0,0.6); }
+.glass-btn { background: linear-gradient(145deg, rgba(255,255,255,0.18), rgba(255,255,255,0.06)); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.3); box-shadow: 0 6px 15px rgba(0,0,0,0.5), inset 0 1px 1px rgba(255,255,255,0.35); transition: transform .12s cubic-bezier(.34,1.56,.64,1), background .2s, box-shadow .2s; }
+.glass-btn:active:not(:disabled) { transform: scale(0.92); }
+.glass-btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn-primary { background: linear-gradient(135deg, #06e0ff 0%, #3b82f6 50%, #7c5cff 100%); border: 1px solid rgba(255,255,255,0.45); box-shadow: 0 10px 28px rgba(59,130,246,0.55), inset 0 2px 2px rgba(255,255,255,0.4); transition: transform .15s cubic-bezier(.34,1.56,.64,1); }
+.btn-primary:active { transform: scale(0.94); }
+.btn-success { background: linear-gradient(135deg, #22f5a0 0%, #0ea96b 100%); border: 1px solid rgba(255,255,255,0.45); box-shadow: 0 10px 25px rgba(16,185,129,0.5), inset 0 2px 2px rgba(255,255,255,0.4); }
+.btn-support { background: linear-gradient(135deg, #f59e0b 0%, #f97316 55%, #ec4899 100%); border: 1px solid rgba(255,255,255,0.45); box-shadow: 0 8px 20px rgba(249,115,22,0.4), inset 0 1px 2px rgba(255,255,255,0.45); transition: transform .15s cubic-bezier(.34,1.56,.64,1); }
+.btn-support:active { transform: scale(0.95); }
+@keyframes floatAnim { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.animate-float { animation: floatAnim 3s ease-in-out infinite; }
+@keyframes popIn { 0% { opacity: 0; transform: scale(.85); } 100% { opacity: 1; transform: scale(1); } }
+.animate-pop { animation: popIn .3s cubic-bezier(.34,1.56,.64,1) forwards; }
+#toast-msg { transition: opacity .3s ease, transform .3s ease; }
+</style>
+</head>
+<body class="text-white">
+
+<!-- Latar hitam dengan efek cahaya -->
+<div id="light-fx"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div></div>
+
+<canvas id="game-canvas"></canvas>
+
+<div id="toast-msg" class="fixed top-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 -translate-y-3">
+  <div class="glass-panel px-5 py-2.5 rounded-full text-sm font-semibold text-cyan-200 flex items-center gap-2 shadow-lg whitespace-nowrap">
+    <i class="fa-solid fa-circle-info text-cyan-400"></i><span id="toast-text">Pesan</span>
+  </div>
+</div>
+
+<div id="hud-layer" class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 sm:p-6 hidden">
+  <div class="flex items-start justify-between w-full max-w-2xl mx-auto pointer-events-auto">
+    <button id="btn-pause" aria-label="Jeda Permainan" class="glass-btn w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-white text-lg sm:text-xl cursor-pointer"><i class="fa-solid fa-pause"></i></button>
+    <div class="flex flex-col items-center gap-1.5">
+      <div class="glass-panel px-5 py-2 sm:px-7 sm:py-2.5 rounded-2xl flex items-center gap-4 sm:gap-6">
+        <div class="text-center"><div class="text-[10px] sm:text-xs uppercase tracking-wider text-cyan-300 font-semibold">Level</div><div id="hud-level" class="text-xl sm:text-2xl font-extrabold leading-none">1</div></div>
+        <div class="w-px h-7 bg-white/20"></div>
+        <div class="text-center"><div class="text-[10px] sm:text-xs uppercase tracking-wider text-indigo-300 font-semibold">Langkah</div><div id="hud-moves" class="text-xl sm:text-2xl font-extrabold leading-none">0</div></div>
+      </div>
+      <a href="https://saweria.co/KevinSocial" target="_blank" rel="noopener noreferrer" class="glass-btn px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold text-amber-200 hover:text-white flex items-center gap-1.5 shadow-md"><i class="fa-solid fa-heart text-rose-400"></i><span>Support Kreator</span></a>
+    </div>
+    <button id="btn-sound" aria-label="Suara" class="glass-btn w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-white text-lg sm:text-xl cursor-pointer"><i id="sound-icon" class="fa-solid fa-volume-high text-cyan-300"></i></button>
+  </div>
+
+  <div id="hint-banner" class="text-center pointer-events-none transition-opacity duration-500">
+    <span class="inline-block glass-panel px-4 py-1.5 rounded-full text-xs sm:text-sm text-slate-200">Ketuk tabung untuk memilih, lalu ketuk tabung tujuan</span>
+  </div>
+
+  <div class="w-full max-w-md mx-auto pointer-events-auto pb-2 sm:pb-4">
+    <div class="grid grid-cols-3 gap-3 sm:gap-4">
+      <button id="btn-undo" class="glass-btn py-3.5 sm:py-4 px-2 rounded-2xl flex flex-col items-center justify-center gap-1 relative cursor-pointer">
+        <i class="fa-solid fa-rotate-left text-lg sm:text-xl text-amber-300"></i><span class="text-xs sm:text-sm font-semibold">Undo</span>
+        <span id="undo-badge" class="absolute -top-2 -right-2 bg-amber-500 text-slate-950 text-xs font-extrabold w-6 h-6 rounded-full flex items-center justify-center shadow">5</span>
+      </button>
+      <button id="btn-restart" class="glass-btn py-3.5 sm:py-4 px-2 rounded-2xl flex flex-col items-center justify-center gap-1 cursor-pointer">
+        <i class="fa-solid fa-arrows-rotate text-lg sm:text-xl text-rose-400"></i><span class="text-xs sm:text-sm font-semibold">Restart</span>
+      </button>
+      <button id="btn-add-tube" class="glass-btn py-3.5 sm:py-4 px-2 rounded-2xl flex flex-col items-center justify-center gap-1 relative cursor-pointer">
+        <i class="fa-solid fa-vial-circle-check text-lg sm:text-xl text-emerald-300"></i><span class="text-xs sm:text-sm font-semibold">+1 Tabung</span>
+        <span id="tube-badge" class="absolute -top-2 -right-2 bg-emerald-500 text-slate-950 text-xs font-extrabold w-6 h-6 rounded-full flex items-center justify-center shadow">1</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="start-screen" class="fixed inset-0 z-30 flex items-center justify-center p-5 bg-black/50 backdrop-blur-sm">
+  <div class="glass-panel w-full max-w-sm rounded-3xl p-7 sm:p-8 text-center animate-pop">
+    <div class="w-24 h-24 mx-auto mb-5 rounded-3xl bg-gradient-to-tr from-cyan-500/25 to-fuchsia-500/25 border border-white/25 flex items-center justify-center animate-float shadow-xl">
+      <div class="flex items-end gap-1.5 h-14">
+        <div class="w-4 h-12 rounded-b-full border-2 border-white/80 overflow-hidden flex flex-col justify-end bg-white/10"><div class="h-1/2 bg-cyan-300"></div><div class="h-1/2 bg-rose-500"></div></div>
+        <div class="w-4 h-14 rounded-b-full border-2 border-white/80 overflow-hidden flex flex-col justify-end bg-white/10 mb-2"><div class="h-1/3 bg-yellow-300"></div><div class="h-1/3 bg-lime-400"></div><div class="h-1/3 bg-fuchsia-400"></div></div>
+        <div class="w-4 h-12 rounded-b-full border-2 border-white/80 overflow-hidden flex flex-col justify-end bg-white/10"><div class="h-2/3 bg-sky-400"></div></div>
+      </div>
+    </div>
+    <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-cyan-300 via-white to-fuchsia-300 bg-clip-text text-transparent mb-2">SORTIR AIR 3D</h1>
+    <p class="text-slate-200 text-sm sm:text-base mb-6 leading-relaxed">Pisahkan warna cairan ke dalam masing-masing tabung kaca hingga seragam!</p>
+    <div class="mb-6 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs sm:text-sm text-cyan-200 font-semibold"><i class="fa-solid fa-trophy text-amber-400"></i><span>Level Saat Ini: <strong id="start-level-text" class="text-white">1</strong></span></div>
+    <button id="btn-start" class="btn-primary w-full py-4 px-6 rounded-2xl text-lg sm:text-xl font-extrabold tracking-wide text-white flex items-center justify-center gap-3 cursor-pointer"><i class="fa-solid fa-play"></i><span>START</span></button>
+    <a href="https://saweria.co/KevinSocial" target="_blank" rel="noopener noreferrer" class="btn-support mt-3.5 w-full py-3.5 px-5 rounded-2xl text-sm sm:text-base font-bold text-white flex items-center justify-center gap-2.5"><i class="fa-solid fa-mug-hot text-amber-100"></i><span>Support Kreator</span></a>
+  </div>
+</div>
+
+<div id="pause-screen" class="fixed inset-0 z-30 hidden items-center justify-center p-5 bg-black/60 backdrop-blur-sm">
+  <div class="glass-panel w-full max-w-sm rounded-3xl p-7 text-center animate-pop">
+    <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-300 text-2xl"><i class="fa-solid fa-pause"></i></div>
+    <h2 class="text-2xl sm:text-3xl font-extrabold mb-1">Permainan Dijeda</h2>
+    <p class="text-slate-300 text-sm mb-7">Level <span id="pause-level-text">1</span> &bull; <span id="pause-moves-text">0</span> Langkah</p>
+    <div class="flex flex-col gap-3.5">
+      <button id="btn-resume" class="btn-primary w-full py-3.5 px-5 rounded-2xl text-base sm:text-lg font-bold flex items-center justify-center gap-2.5 cursor-pointer"><i class="fa-solid fa-play"></i><span>Lanjutkan</span></button>
+      <button id="btn-pause-restart" class="glass-btn w-full py-3.5 px-5 rounded-2xl text-base sm:text-lg font-bold flex items-center justify-center gap-2.5 text-rose-300 cursor-pointer"><i class="fa-solid fa-arrows-rotate"></i><span>Restart Level</span></button>
+      <a href="https://saweria.co/KevinSocial" target="_blank" rel="noopener noreferrer" class="btn-support w-full py-3.5 px-5 rounded-2xl text-base sm:text-lg font-bold text-white flex items-center justify-center gap-2.5"><i class="fa-solid fa-heart"></i><span>Support Kreator</span></a>
+      <button id="btn-home" class="glass-btn w-full py-3.5 px-5 rounded-2xl text-base sm:text-lg font-bold flex items-center justify-center gap-2.5 text-slate-200 cursor-pointer"><i class="fa-solid fa-house"></i><span>Menu Utama</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="win-screen" class="fixed inset-0 z-30 hidden items-center justify-center p-5 bg-black/60 backdrop-blur-sm">
+  <div class="glass-panel w-full max-w-sm rounded-3xl p-7 sm:p-8 text-center animate-pop">
+    <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-tr from-emerald-500/30 to-cyan-500/30 border border-emerald-400/40 flex items-center justify-center text-4xl shadow-lg animate-bounce">🏆</div>
+    <h2 class="text-2xl sm:text-3xl font-extrabold text-emerald-300 mb-1">Luar Biasa!</h2>
+    <p class="text-slate-200 text-sm sm:text-base mb-6">Level <span id="win-level-text" class="font-bold text-white">1</span> selesai dalam <span id="win-moves-text" class="font-bold text-cyan-300">0</span> langkah!</p>
+    <button id="btn-next-level" class="btn-success w-full py-4 px-6 rounded-2xl text-lg font-extrabold text-white flex items-center justify-center gap-3 cursor-pointer"><span>Level Berikutnya</span><i class="fa-solid fa-arrow-right"></i></button>
+  </div>
+</div>
+
+<script>
+window.onerror = function (message, source, lineno) { console.warn('Peringatan runtime:', message, 'baris:', lineno); return true; };
+
+/* ===== AUDIO PROSEDURAL ===== */
+class SoundEffects {
+  constructor() { this.ctx = null; this.muted = false; }
+  init() {
+    try {
+      if (!this.ctx) { const A = window.AudioContext || window.webkitAudioContext; if (A) this.ctx = new A(); }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    } catch (e) {}
+  }
+  toggleMute() { this.muted = !this.muted; if (!this.muted) this.init(); return this.muted; }
+  _tone(type, f0, f1, t0, dur, vol, ramp = 'exp') {
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t0);
+    if (f1) (ramp === 'lin' ? o.frequency.linearRampToValueAtTime : o.frequency.exponentialRampToValueAtTime).call(o.frequency, f1, t0 + dur);
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    o.connect(g); g.connect(this.ctx.destination); o.start(t0); o.stop(t0 + dur + 0.01);
+  }
+  playSelect(up = true) { if (this.muted) return; try { this.init(); if (!this.ctx) return; const n = this.ctx.currentTime; this._tone('sine', up ? 440 : 540, up ? 700 : 350, n, 0.13, 0.18); } catch (e) {} }
+  playInvalid() { if (this.muted) return; try { this.init(); if (!this.ctx) return; const n = this.ctx.currentTime; this._tone('triangle', 180, 130, n, 0.17, 0.2, 'lin'); } catch (e) {} }
+  playPour(d = 0.45) {
+    if (this.muted) return;
+    try { this.init(); if (!this.ctx) return; const n = this.ctx.currentTime, s = d / 6;
+      for (let i = 0; i < 6; i++) { const b = 360 + i * 55 + Math.random() * 25; this._tone('sine', b, b + 140, n + i * s, s * 0.95, 0.13); }
+    } catch (e) {}
+  }
+  playCompleteTube() { if (this.muted) return; try { this.init(); if (!this.ctx) return; const n = this.ctx.currentTime; [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this._tone('triangle', f, null, n + i * 0.06, 0.45, 0.16)); } catch (e) {} }
+  playWin() { if (this.muted) return; try { this.init(); if (!this.ctx) return; const n = this.ctx.currentTime, t = [0, .1, .2, .32, .48, .62]; [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5].forEach((f, i) => this._tone('sine', f, null, n + t[i], 0.45, 0.22)); } catch (e) {} }
+}
+const sfx = new SoundEffects();
+
+/* ===== PALET WARNA SANGAT CERAH (emissive = warna itu sendiri agar menyala) ===== */
+const COLOR_PALETTE = [
+  { name: 'Merah',   hex: 0xff3030 },
+  { name: 'Kuning',  hex: 0xffee00 },
+  { name: 'Cyan',    hex: 0x00f0ff },
+  { name: 'Hijau',   hex: 0x3dff1e },
+  { name: 'Magenta', hex: 0xff2bd6 },
+  { name: 'Oranye',  hex: 0xff9100 },
+  { name: 'Ungu',    hex: 0xb46bff },
+  { name: 'Putih',   hex: 0xffffff },
+  { name: 'Biru',    hex: 0x3d7bff }
+];
+COLOR_PALETTE.forEach(c => c.emissive = c.hex);
+
+const MAX_LAYERS = 4;
+
+class WaterSort3DGame {
+  constructor() {
+    this.canvas = document.getElementById('game-canvas');
+    this.state = 'MENU';
+    this.isAnimating = false;
+    this.level = 1; this.moves = 0; this.undosLeft = 5; this.extraTubesLeft = 1;
+    this.tubesData = []; this.initialTubesData = []; this.history = []; this.selectedIndex = -1;
+    this.tubeRadius = 0.42; this.tubeHeight = 2.65; this.layerHeight = 0.61;
+    this.tubeObjects = []; this.hitboxes = []; this.particles = []; this.bgBubbles = [];
+    this.pourAnim = null;
+
+    try { const s = parseInt(localStorage.getItem('sortirAir3D_level'), 10); if (!isNaN(s) && s >= 1) this.level = s; } catch (e) {}
+
+    this.initThree();
+    this.createEnvironment();
+    this.createStreamMesh();
+    this.setupEvents();
+    this.loadLevel(this.level, true);
+    this.updateUI();
+
+    this.lastTime = performance.now();
+    this.animate = this.animate.bind(this);
+    requestAnimationFrame(this.animate);
+  }
+
+  initThree() {
+    this.scene = new THREE.Scene();
+    const w = window.innerWidth, h = window.innerHeight;
+    this.camera = new THREE.PerspectiveCamera(44, w / h, 0.1, 100);
+    this.camera.position.set(0, 1.8, 12.5);
+    this.camera.lookAt(0, 0.1, 0);
+
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.setSize(w, h);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setClearColor(0x000000, 0);          // transparan: efek cahaya CSS terlihat di belakang
+    this.renderer.toneMapping = THREE.NoToneMapping;   // warna tidak pucat / tidak didesaturasi
+
+    this.scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+    const front = new THREE.DirectionalLight(0xffffff, 1.4); front.position.set(0, 6, 12); this.scene.add(front);
+    const rim = new THREE.DirectionalLight(0x7dd3fc, 1.0); rim.position.set(-6, 10, 4); this.scene.add(rim);
+    const warm = new THREE.DirectionalLight(0xff9de6, 0.8); warm.position.set(8, 3, 6); this.scene.add(warm);
+
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
+  }
+
+  /* Partikel cahaya melayang (additive blending = tampak bersinar di latar hitam) */
+  createEnvironment() {
+    const geo = new THREE.SphereGeometry(0.14, 14, 14);
+    const cols = [0x38e8ff, 0xa78bfa, 0x2dffd0, 0xff5cc8, 0xffd23f];
+    for (let i = 0; i < 30; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: cols[i % cols.length], transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+      const m = new THREE.Mesh(geo, mat);
+      const s = 0.4 + Math.random() * 1.3;
+      m.scale.set(s, s, s);
+      m.position.set((Math.random() - 0.5) * 18, (Math.random() - 0.5) * 12, -3 - Math.random() * 8);
+      m.userData = { speedY: 0.25 + Math.random() * 0.45, wobbleOffset: Math.random() * Math.PI * 2, baseX: m.position.x };
+      this.scene.add(m);
+      this.bgBubbles.push(m);
+    }
+  }
+
+  createStreamMesh() {
+    const g = new THREE.CylinderGeometry(0.055, 0.04, 1, 14);
+    g.translate(0, -0.5, 0);
+    this.streamMat = new THREE.MeshStandardMaterial({ color: 0x00f0ff, emissive: 0x00f0ff, emissiveIntensity: 1.0, roughness: 0.1, transparent: true, opacity: 0.96 });
+    this.streamMesh = new THREE.Mesh(g, this.streamMat);
+    this.streamMesh.visible = false;
+    this.scene.add(this.streamMesh);
+  }
+
+  generateLevelData(levelNum) {
+    const numColors = Math.min(3 + Math.floor((levelNum - 1) / 2), 8);
+    const emptyTubes = 2;
+    const pool = [];
+    for (let c = 0; c < numColors; c++) for (let k = 0; k < MAX_LAYERS; k++) pool.push(c);
+
+    let ok = false, tubes = [];
+    while (!ok) {
+      for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+      tubes = [];
+      for (let t = 0; t < numColors; t++) tubes.push(pool.slice(t * MAX_LAYERS, (t + 1) * MAX_LAYERS));
+      for (let e = 0; e < emptyTubes; e++) tubes.push([]);
+      ok = !tubes.some(t => t.length === MAX_LAYERS && t.every(c => c === t[0]));
+    }
+    return tubes;
+  }
+
+  loadLevel(levelNum, isPreview = false) {
+    this.level = levelNum; this.moves = 0; this.undosLeft = 5; this.extraTubesLeft = 1;
+    this.selectedIndex = -1; this.history = []; this.isAnimating = false; this.pourAnim = null;
+    this.streamMesh.visible = false;
+    if (!isPreview) this.state = 'PLAYING';
+    this.tubesData = this.generateLevelData(levelNum);
+    this.initialTubesData = this.cloneTubes(this.tubesData);
+    this.rebuildTubeMeshes(); this.syncVisualsFromData(); this.updateUI();
+  }
+
+  cloneTubes(d) { return d.map(t => [...t]); }
+
+  rebuildTubeMeshes() {
+    this.tubeObjects.forEach(o => this.scene.remove(o.group));
+    this.tubeObjects = []; this.hitboxes = [];
+
+    const count = this.tubesData.length;
+    const positions = this.calculateTubeLayout(count);
+
+    const bodyGeo = new THREE.CylinderGeometry(this.tubeRadius, this.tubeRadius, this.tubeHeight, 28, 1, true);
+    const bottomCapGeo = new THREE.SphereGeometry(this.tubeRadius, 28, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+    const rimGeo = new THREE.TorusGeometry(this.tubeRadius + 0.02, 0.032, 12, 32);
+    const corkGeo = new THREE.CylinderGeometry(this.tubeRadius * 0.88, this.tubeRadius * 0.78, 0.34, 20);
+    const innerR = this.tubeRadius * 0.92;
+    const layerGeo = new THREE.CylinderGeometry(innerR, innerR, this.layerHeight, 24);
+    const domeGeo = new THREE.SphereGeometry(innerR, 24, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+    const capGeo = new THREE.CircleGeometry(innerR * 0.99, 24);
+
+    for (let i = 0; i < count; i++) {
+      const group = new THREE.Group();
+      const pos = positions[i];
+      group.position.set(pos.x, pos.y, pos.z);
+      group.userData = { baseX: pos.x, baseY: pos.y, baseZ: pos.z, targetY: pos.y, tubeIndex: i };
+
+      // Kaca lebih bening agar warna cairan tidak tertutup
+      const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, roughness: 0.05, metalness: 0.0, side: THREE.DoubleSide, depthWrite: false });
+
+      const body = new THREE.Mesh(bodyGeo, glassMat); body.renderOrder = 3; group.add(body);
+      const bottom = new THREE.Mesh(bottomCapGeo, glassMat); bottom.position.y = -this.tubeHeight / 2; bottom.renderOrder = 3; group.add(bottom);
+
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x7fdcff, emissiveIntensity: 0.6, roughness: 0.15, metalness: 0.2 });
+      const rim = new THREE.Mesh(rimGeo, rimMat); rim.rotation.x = Math.PI / 2; rim.position.y = this.tubeHeight / 2; group.add(rim);
+
+      const cork = new THREE.Mesh(corkGeo, new THREE.MeshStandardMaterial({ color: 0xffa31a, emissive: 0x9a5200, emissiveIntensity: 0.6, roughness: 0.7 }));
+      cork.position.y = this.tubeHeight / 2 + 0.08; cork.visible = false; group.add(cork);
+
+      const liquidMeshes = [];
+      const bottomY = -this.tubeHeight / 2 + 0.03;
+      for (let layer = 0; layer < MAX_LAYERS; layer++) {
+        // emissiveIntensity tinggi = cairan tampak menyala terang
+        const lMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.15, metalness: 0.0, emissive: 0x000000, emissiveIntensity: 0.9 });
+        const lMesh = new THREE.Mesh(layerGeo, lMat);
+        lMesh.position.y = bottomY + (layer + 0.5) * this.layerHeight;
+        lMesh.visible = false;
+        if (layer === 0) { const d = new THREE.Mesh(domeGeo, lMat); d.position.y = -this.layerHeight / 2 + 0.002; lMesh.add(d); }
+        const capMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.04, emissive: 0xffffff, emissiveIntensity: 1.1 });
+        const cap = new THREE.Mesh(capGeo, capMat); cap.rotation.x = -Math.PI / 2; cap.position.y = this.layerHeight / 2 + 0.001; lMesh.add(cap);
+        group.add(lMesh);
+        liquidMeshes.push({ mesh: lMesh, mat: lMat, capMat });
+      }
+
+      const hit = new THREE.Mesh(new THREE.CylinderGeometry(this.tubeRadius * 1.45, this.tubeRadius * 1.45, this.tubeHeight + 0.8, 12), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.userData.tubeIndex = i; group.add(hit); this.hitboxes.push(hit);
+
+      this.scene.add(group);
+      this.tubeObjects.push({ group, rimMat, corkMesh: cork, liquidMeshes });
+    }
+    this.adjustCameraForLayout(count);
+  }
+
+  calculateTubeLayout(count) {
+    const positions = [];
+    const portrait = window.innerHeight > window.innerWidth;
+    if (count <= 5 && !portrait) {
+      const sp = 1.45, sx = -((count - 1) * sp) / 2;
+      for (let i = 0; i < count; i++) positions.push({ x: sx + i * sp, y: 0.1, z: 0 });
+    } else if (count <= 4) {
+      const sp = 1.32, sx = -((count - 1) * sp) / 2;
+      for (let i = 0; i < count; i++) positions.push({ x: sx + i * sp, y: 0.1, z: 0 });
+    } else {
+      const top = Math.ceil(count / 2), bot = count - top;
+      const sp = portrait ? 1.25 : 1.42, ro = 1.72;
+      const tx = -((top - 1) * sp) / 2;
+      for (let i = 0; i < top; i++) positions.push({ x: tx + i * sp, y: ro, z: -0.2 });
+      const bx = -((bot - 1) * sp) / 2;
+      for (let i = 0; i < bot; i++) positions.push({ x: bx + i * sp, y: -ro + 0.15, z: 0.2 });
+    }
+    return positions;
+  }
+
+  adjustCameraForLayout(count) {
+    const aspect = window.innerWidth / window.innerHeight;
+    if (aspect < 1) {
+      const cols = count <= 4 ? count : Math.ceil(count / 2);
+      const need = cols * 1.35 + 0.9;
+      const v = (this.camera.fov * Math.PI) / 180;
+      const hf = 2 * Math.atan(Math.tan(v / 2) * aspect);
+      this.camera.position.z = Math.max(need / (2 * Math.tan(hf / 2)), count > 4 ? 12.2 : 10.5);
+    } else {
+      this.camera.position.z = count > 5 ? 11.8 : 10.5;
+    }
+  }
+
+  syncVisualsFromData() {
+    for (let i = 0; i < this.tubesData.length; i++) {
+      const colors = this.tubesData[i], obj = this.tubeObjects[i];
+      if (!obj) continue;
+      for (let layer = 0; layer < MAX_LAYERS; layer++) {
+        const l = obj.liquidMeshes[layer];
+        if (layer < colors.length) {
+          const p = COLOR_PALETTE[colors[layer]] || COLOR_PALETTE[0];
+          l.mat.color.setHex(p.hex); l.mat.emissive.setHex(p.emissive);
+          l.capMat.color.setHex(p.hex); l.capMat.emissive.setHex(p.emissive);
+          l.mesh.visible = true;
+        } else l.mesh.visible = false;
+      }
+      obj.corkMesh.visible = this.isTubeCompleted(i);
+    }
+  }
+
+  isTubeCompleted(i) { const t = this.tubesData[i]; return !!t && t.length === MAX_LAYERS && t.every(c => c === t[0]); }
+  checkAllWin() { return this.tubesData.every(t => t.length === 0 || (t.length === MAX_LAYERS && t.every(c => c === t[0]))); }
+
+  selectTube(index) {
+    const o = this.tubeObjects[index];
+    this.selectedIndex = index;
+    o.group.userData.targetY = o.group.userData.baseY + 0.65;
+    o.rimMat.emissive.setHex(0x00ffff); o.rimMat.emissiveIntensity = 1.4;
+  }
+
+  handleTubeTap(index) {
+    if (this.state !== 'PLAYING' || this.isAnimating) return;
+    if (index < 0 || index >= this.tubesData.length) return;
+    const hint = document.getElementById('hint-banner'); if (hint) hint.style.opacity = '0';
+
+    if (this.selectedIndex === -1) {
+      if (this.tubesData[index].length === 0) { sfx.playInvalid(); this.showToast('Tabung kosong tidak bisa dipilih!'); return; }
+      if (this.isTubeCompleted(index)) { sfx.playInvalid(); this.showToast('Tabung ini sudah selesai!'); return; }
+      this.selectTube(index); sfx.playSelect(true); return;
+    }
+    if (this.selectedIndex === index) { this.deselectTube(); sfx.playSelect(false); return; }
+
+    const src = this.selectedIndex, dst = index;
+    const n = this.getValidPourCount(src, dst);
+    if (n > 0) this.startPourAnimation(src, dst, n);
+    else {
+      sfx.playInvalid(); this.deselectTube();
+      if (this.tubesData[dst].length > 0 && !this.isTubeCompleted(dst)) { this.selectTube(dst); sfx.playSelect(true); }
+      else this.showToast('Warna tidak cocok atau tabung penuh!');
+    }
+  }
+
+  deselectTube() {
+    if (this.selectedIndex !== -1 && this.tubeObjects[this.selectedIndex]) {
+      const o = this.tubeObjects[this.selectedIndex];
+      o.group.userData.targetY = o.group.userData.baseY;
+      o.rimMat.emissive.setHex(0x7fdcff); o.rimMat.emissiveIntensity = 0.6;
+    }
+    this.selectedIndex = -1;
+  }
+
+  getValidPourCount(s, d) {
+    const src = this.tubesData[s], dst = this.tubesData[d];
+    if (!src || !dst || src.length === 0 || dst.length >= MAX_LAYERS) return 0;
+    const top = src[src.length - 1];
+    if (dst.length > 0 && dst[dst.length - 1] !== top) return 0;
+    let c = 0;
+    for (let i = src.length - 1; i >= 0; i--) { if (src[i] === top) c++; else break; }
+    return Math.min(c, MAX_LAYERS - dst.length);
+  }
+
+  startPourAnimation(srcIdx, dstIdx, count) {
+    this.isAnimating = true; this.state = 'POURING';
+    this.history.push(this.cloneTubes(this.tubesData));
+    const srcObj = this.tubeObjects[srcIdx], dstObj = this.tubeObjects[dstIdx];
+    const sg = srcObj.group, dg = dstObj.group;
+    srcObj.rimMat.emissive.setHex(0x7fdcff); srcObj.rimMat.emissiveIntensity = 0.6;
+    this.selectedIndex = -1;
+
+    const colorIdx = this.tubesData[srcIdx][this.tubesData[srcIdx].length - 1];
+    const palette = COLOR_PALETTE[colorIdx] || COLOR_PALETTE[0];
+    const fromLeft = sg.userData.baseX <= dg.userData.baseX;
+    const dir = fromLeft ? -1 : 1;
+
+    this.pourAnim = {
+      srcIdx, dstIdx, count, colorIdx, palette, srcGroup: sg, dstGroup: dg,
+      startX: sg.position.x, startY: sg.position.y, startZ: sg.position.z,
+      targetX: dg.userData.baseX + dir * 1.15, targetY: dg.userData.baseY + 2.05, targetZ: dg.userData.baseZ + 0.35,
+      tiltAngle: fromLeft ? -1.18 : 1.18,
+      srcStartLen: this.tubesData[srcIdx].length, dstStartLen: this.tubesData[dstIdx].length,
+      elapsed: 0, moveDuration: 0.24, pourDuration: 0.42, returnDuration: 0.24, soundPlayed: false, dataApplied: false
+    };
+  }
+
+  updatePourAnimation(dt) {
+    const a = this.pourAnim; if (!a) return;
+    a.elapsed += dt;
+    const tMove = a.moveDuration, tPour = tMove + a.pourDuration, tEnd = tPour + a.returnDuration;
+
+    if (a.elapsed <= tMove) {
+      const t = this.easeOutCubic(a.elapsed / a.moveDuration);
+      a.srcGroup.position.set(THREE.MathUtils.lerp(a.startX, a.targetX, t), THREE.MathUtils.lerp(a.startY, a.targetY, t), THREE.MathUtils.lerp(a.startZ, a.targetZ, t));
+      a.srcGroup.rotation.z = THREE.MathUtils.lerp(0, a.tiltAngle, t);
+    } else if (a.elapsed <= tPour) {
+      const pourT = Math.min((a.elapsed - tMove) / a.pourDuration, 1);
+      a.srcGroup.position.set(a.targetX, a.targetY, a.targetZ);
+      a.srcGroup.rotation.z = a.tiltAngle;
+      if (!a.soundPlayed) { a.soundPlayed = true; sfx.playPour(a.pourDuration); }
+
+      const lip = new THREE.Vector3(a.tiltAngle < 0 ? this.tubeRadius * 0.85 : -this.tubeRadius * 0.85, this.tubeHeight / 2, 0);
+      lip.applyAxisAngle(new THREE.Vector3(0, 0, 1), a.tiltAngle);
+      const start = lip.add(a.srcGroup.position);
+
+      const dstBottom = a.dstGroup.position.y - this.tubeHeight / 2 + 0.03;
+      const endY = dstBottom + (a.dstStartLen + pourT * a.count) * this.layerHeight;
+      this.streamMat.color.setHex(a.palette.hex); this.streamMat.emissive.setHex(a.palette.emissive);
+      this.streamMesh.position.set(a.dstGroup.position.x, start.y, a.dstGroup.position.z);
+      this.streamMesh.scale.set(1, Math.max(0.1, start.y - endY), 1);
+      this.streamMesh.visible = true;
+
+      const so = this.tubeObjects[a.srcIdx], dobj = this.tubeObjects[a.dstIdx];
+      for (let k = 0; k < a.count; k++) {
+        const lp = Math.min(Math.max(pourT * a.count - k, 0), 1);
+        const sl = so.liquidMeshes[a.srcStartLen - 1 - k];
+        if (sl) sl.mesh.scale.y = Math.max(0.001, 1 - lp);
+        const dl = dobj.liquidMeshes[a.dstStartLen + k];
+        if (dl) {
+          dl.mat.color.setHex(a.palette.hex); dl.mat.emissive.setHex(a.palette.emissive);
+          dl.capMat.color.setHex(a.palette.hex); dl.capMat.emissive.setHex(a.palette.emissive);
+          dl.mesh.visible = lp > 0.01; dl.mesh.scale.y = Math.max(0.01, lp);
+        }
+      }
+    } else if (a.elapsed <= tEnd) {
+      this.streamMesh.visible = false;
+      if (!a.dataApplied) {
+        a.dataApplied = true;
+        for (let k = 0; k < a.count; k++) this.tubesData[a.dstIdx].push(this.tubesData[a.srcIdx].pop());
+        this.tubeObjects.forEach(o => o.liquidMeshes.forEach(l => { l.mesh.scale.y = 1; }));
+        this.syncVisualsFromData();
+        this.moves++; this.updateUI();
+        if (this.isTubeCompleted(a.dstIdx)) {
+          sfx.playCompleteTube();
+          this.spawnCelebrationParticles(a.dstGroup.userData.baseX, a.dstGroup.userData.baseY + this.tubeHeight / 2 + 0.2, a.dstGroup.userData.baseZ, a.palette.hex);
+        }
+      }
+      const r = this.easeOutCubic((a.elapsed - tPour) / a.returnDuration), u = a.srcGroup.userData;
+      a.srcGroup.position.set(THREE.MathUtils.lerp(a.targetX, u.baseX, r), THREE.MathUtils.lerp(a.targetY, u.baseY, r), THREE.MathUtils.lerp(a.targetZ, u.baseZ, r));
+      a.srcGroup.rotation.z = THREE.MathUtils.lerp(a.tiltAngle, 0, r);
+    } else {
+      const u = a.srcGroup.userData;
+      a.srcGroup.position.set(u.baseX, u.baseY, u.baseZ); a.srcGroup.rotation.z = 0; u.targetY = u.baseY;
+      this.pourAnim = null; this.isAnimating = false; this.state = 'PLAYING';
+      if (this.checkAllWin()) this.onLevelWon();
+    }
+  }
+
+  easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
+
+  spawnCelebrationParticles(x, y, z, colorHex = 0x00ffff, amount = 24) {
+    const geo = new THREE.OctahedronGeometry(0.08, 0);
+    for (let i = 0; i < amount; i++) {
+      const p = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? colorHex : 0xffffff }));
+      p.position.set(x, y, z);
+      const ang = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 3.2;
+      p.userData = { vx: Math.cos(ang) * sp, vy: 2.2 + Math.random() * 3.2, vz: Math.sin(ang) * sp, life: 1.0 };
+      this.scene.add(p); this.particles.push(p);
+    }
+  }
+
+  onLevelWon() {
+    this.state = 'WIN'; sfx.playWin();
+    this.tubeObjects.forEach(o => this.spawnCelebrationParticles(o.group.position.x, o.group.position.y + 1.2, o.group.position.z, 0x34ffa0, 16));
+    try { localStorage.setItem('sortirAir3D_level', String(this.level + 1)); } catch (e) {}
+    document.getElementById('win-level-text').textContent = this.level;
+    document.getElementById('win-moves-text').textContent = this.moves;
+    setTimeout(() => { const w = document.getElementById('win-screen'); w.classList.remove('hidden'); w.classList.add('flex'); }, 450);
+  }
+
+  undoMove() {
+    if (this.state !== 'PLAYING' || this.isAnimating) return;
+    if (this.history.length === 0) { sfx.playInvalid(); this.showToast('Belum ada langkah untuk di-undo'); return; }
+    if (this.undosLeft <= 0) { sfx.playInvalid(); this.showToast('Kesempatan Undo habis!'); return; }
+    this.deselectTube();
+    this.tubesData = this.history.pop(); this.undosLeft--; this.moves = Math.max(0, this.moves - 1);
+    this.syncVisualsFromData(); this.updateUI(); sfx.playSelect(false);
+  }
+
+  restartLevel() {
+    if (this.isAnimating) return;
+    this.deselectTube();
+    this.tubesData = this.cloneTubes(this.initialTubesData);
+    this.history = []; this.moves = 0; this.undosLeft = 5; this.extraTubesLeft = 1; this.state = 'PLAYING';
+    this.rebuildTubeMeshes(); this.syncVisualsFromData(); this.updateUI();
+    sfx.playSelect(false); this.showToast('Level diulang dari awal');
+  }
+
+  addExtraTube() {
+    if (this.state !== 'PLAYING' || this.isAnimating) return;
+    if (this.extraTubesLeft <= 0) { sfx.playInvalid(); this.showToast('Tabung tambahan sudah digunakan!'); return; }
+    this.deselectTube(); this.extraTubesLeft--; this.tubesData.push([]);
+    this.rebuildTubeMeshes(); this.syncVisualsFromData(); this.updateUI();
+    sfx.playCompleteTube(); this.showToast('+1 Tabung kosong ditambahkan!');
+  }
+
+  updateUI() {
+    const set = (id, v) => { document.getElementById(id).textContent = v; };
+    set('hud-level', this.level); set('hud-moves', this.moves);
+    set('start-level-text', this.level); set('pause-level-text', this.level); set('pause-moves-text', this.moves);
+    set('undo-badge', this.undosLeft); set('tube-badge', this.extraTubesLeft);
+    document.getElementById('btn-undo').disabled = this.history.length === 0 || this.undosLeft <= 0;
+    document.getElementById('btn-add-tube').disabled = this.extraTubesLeft <= 0;
+  }
+
+  showToast(msg) {
+    const t = document.getElementById('toast-msg');
+    document.getElementById('toast-text').textContent = msg;
+    t.classList.remove('opacity-0', '-translate-y-3'); t.classList.add('opacity-100', 'translate-y-0');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => { t.classList.remove('opacity-100', 'translate-y-0'); t.classList.add('opacity-0', '-translate-y-3'); }, 1900);
+  }
+
+  setupEvents() {
+    const handleInput = (cx, cy) => {
+      if (this.state !== 'PLAYING' || this.isAnimating) return;
+      sfx.init();
+      const r = this.renderer.domElement.getBoundingClientRect();
+      this.pointer.x = ((cx - r.left) / r.width) * 2 - 1;
+      this.pointer.y = -((cy - r.top) / r.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hits = this.raycaster.intersectObjects(this.hitboxes, false);
+      if (hits.length > 0) { const idx = hits[0].object.userData.tubeIndex; if (typeof idx === 'number') this.handleTubeTap(idx); }
+      else if (this.selectedIndex !== -1) { this.deselectTube(); sfx.playSelect(false); }
+    };
+
+    let lastTouch = 0;
+    this.canvas.addEventListener('touchstart', e => { if (e.touches.length > 0) { lastTouch = performance.now(); handleInput(e.touches[0].clientX, e.touches[0].clientY); } }, { passive: true });
+    this.canvas.addEventListener('pointerdown', e => { if (performance.now() - lastTouch < 350) return; handleInput(e.clientX, e.clientY); });
+
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth, h = window.innerHeight;
+      this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.setSize(w, h);
+      if (this.tubesData.length > 0 && !this.isAnimating) {
+        const sel = this.selectedIndex;
+        this.rebuildTubeMeshes(); this.syncVisualsFromData();
+        if (sel !== -1 && this.tubeObjects[sel]) this.selectTube(sel);
+      }
+    });
+
+    const show = id => { const e = document.getElementById(id); e.classList.remove('hidden'); e.classList.add('flex'); };
+    const hide = id => { const e = document.getElementById(id); e.classList.add('hidden'); e.classList.remove('flex'); };
+
+    document.getElementById('btn-start').addEventListener('click', () => {
+      sfx.init(); sfx.playSelect(true);
+      document.getElementById('start-screen').classList.add('hidden');
+      document.getElementById('hud-layer').classList.remove('hidden');
+      this.loadLevel(this.level, false);
+    });
+    document.getElementById('btn-pause').addEventListener('click', () => {
+      if (this.state !== 'PLAYING' && this.state !== 'POURING') return;
+      sfx.playSelect(false); this.prevState = this.state; this.state = 'PAUSED'; this.updateUI(); show('pause-screen');
+    });
+    document.getElementById('btn-resume').addEventListener('click', () => { sfx.playSelect(true); hide('pause-screen'); this.state = this.prevState || 'PLAYING'; });
+    document.getElementById('btn-restart').addEventListener('click', () => this.restartLevel());
+    document.getElementById('btn-pause-restart').addEventListener('click', () => { hide('pause-screen'); this.restartLevel(); });
+    document.getElementById('btn-home').addEventListener('click', () => {
+      sfx.playSelect(false); hide('pause-screen');
+      document.getElementById('hud-layer').classList.add('hidden');
+      document.getElementById('start-screen').classList.remove('hidden');
+      this.state = 'MENU'; this.updateUI();
+    });
+    document.getElementById('btn-undo').addEventListener('click', () => this.undoMove());
+    document.getElementById('btn-add-tube').addEventListener('click', () => this.addExtraTube());
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      const muted = sfx.toggleMute(), icon = document.getElementById('sound-icon');
+      if (muted) { icon.className = 'fa-solid fa-volume-xmark text-slate-400'; this.showToast('Suara dimatikan'); }
+      else { icon.className = 'fa-solid fa-volume-high text-cyan-300'; sfx.playSelect(true); this.showToast('Suara diaktifkan'); }
+    });
+    document.getElementById('btn-next-level').addEventListener('click', () => { sfx.playSelect(true); hide('win-screen'); this.loadLevel(this.level + 1, false); });
+  }
+
+  animate(now) {
+    requestAnimationFrame(this.animate);
+    const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+    this.lastTime = now;
+    const ts = now * 0.001;
+
+    for (const b of this.bgBubbles) {
+      b.position.y += b.userData.speedY * dt;
+      b.position.x = b.userData.baseX + Math.sin(ts + b.userData.wobbleOffset) * 0.35;
+      if (b.position.y > 7) b.position.y = -7;
+    }
+
+    if (this.state !== 'PAUSED') {
+      if (this.pourAnim) this.updatePourAnimation(dt);
+      for (let i = 0; i < this.tubeObjects.length; i++) {
+        const g = this.tubeObjects[i].group;
+        if (this.pourAnim && this.pourAnim.srcIdx === i) continue;
+        if (this.state === 'MENU') g.position.y = g.userData.baseY + Math.sin(ts * 2 + i * 0.6) * 0.12;
+        else g.position.y = THREE.MathUtils.lerp(g.position.y, g.userData.targetY, Math.min(dt * 14, 1));
+      }
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i], u = p.userData;
+        u.vy -= 9.8 * dt;
+        p.position.x += u.vx * dt; p.position.y += u.vy * dt; p.position.z += u.vz * dt;
+        p.rotation.x += 5 * dt; p.rotation.y += 4 * dt;
+        u.life -= dt * 1.1; p.scale.setScalar(Math.max(0.01, u.life));
+        if (u.life <= 0) { this.scene.remove(p); p.geometry.dispose(); p.material.dispose(); this.particles.splice(i, 1); }
+      }
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => { window.gameInstance = new WaterSort3DGame(); });
+</script>
+</body>
+</html>

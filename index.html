@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warung Bakso Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--malam:#14213d;--tenda:#1d3a6e;--kuning:#ffc931;--cabe:#e5383b;--daun:#2a9d5c;--kertas:#fff8e7;--tinta:#22170f}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Nunito,sans-serif;background:var(--malam);color:var(--tinta);padding:12px;user-select:none}
+main{max-width:720px;margin:auto;display:grid;gap:12px}
+h1,h2,.angka{font-family:'Baloo 2',cursive}
+.spanduk{background:var(--kuning);border:5px solid var(--cabe);outline:3px solid #fff;border-radius:6px;text-align:center;padding:8px}
+.spanduk h1{color:var(--cabe);font-size:clamp(28px,8vw,48px);line-height:1;text-shadow:3px 3px 0 #fff}
+.spanduk p{color:var(--daun);font-weight:800}
+.hud{display:grid;grid-template-columns:repeat(4,1fr);color:#fff;text-align:center;font-size:12px}
+.hud b{display:block;font-size:19px;color:var(--kuning)}
+.antrean{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;min-height:176px;background:var(--tenda);border-top:10px dashed var(--cabe);border-radius:12px;padding:10px}
+.tamu{background:var(--kertas);border:4px solid transparent;border-radius:12px;padding:6px;cursor:pointer;text-align:center;font:inherit;color:inherit}
+.tamu.pilih{border-color:var(--kuning);transform:translateY(-4px)}
+.tamu .muka{font-size:38px}
+.tamu small{display:block;font-size:12px;line-height:1.5}
+.bar{height:8px;background:#ddd;border-radius:9px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--daun)}
+.kosong{color:#ffffff80;align-self:center;text-align:center}
+.dapur{background:#8a5a32;border-radius:14px;padding:12px;display:grid;gap:10px}
+.mangkok{width:220px;height:135px;margin:auto;background:#fff;border-radius:20px 20px 110px 110px;border-bottom:10px solid var(--cabe);box-shadow:0 8px 0 #0003;padding:8px}
+.isi{height:80px;border-radius:50%;background:#eee;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;font-size:21px;overflow:hidden;transition:background .3s}
+.isi.kuah{background:#e9b85c}
+.bahan{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+button{font-family:Nunito,sans-serif;font-weight:800;cursor:pointer;border:0;border-radius:10px}
+button:active{transform:scale(.95)}
+button:focus-visible{outline:3px solid #fff}
+.bahan button{background:var(--kertas);padding:6px 2px;font-size:12px;box-shadow:0 4px 0 #0004}
+.bahan span{display:block;font-size:26px}
+.aksi{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+.besar{padding:13px;font-size:17px;background:var(--daun);color:#fff}
+.buang{background:var(--cabe)}
+#pesan{color:#fff;text-align:center;min-height:22px}
+.layar{position:fixed;inset:0;background:#0b1328e6;display:grid;place-items:center;padding:16px;overflow:auto}
+.layar[hidden]{display:none}
+.kartu{background:var(--kertas);border-radius:18px;padding:20px;max-width:390px;width:100%;text-align:center;display:grid;gap:10px}
+.kartu h2{color:var(--cabe);font-size:28px}
+.toko{background:var(--kuning);padding:10px;text-align:left}
+.toko:disabled{opacity:.45;cursor:default}
+.love{display:block;position:relative;width:130px;height:116px;margin:auto;color:#fff;text-align:center;text-decoration:none;font:800 15px/1.15 'Baloo 2',cursive;transition:transform .2s}
+.love svg{position:absolute;inset:0;width:100%;height:100%;fill:var(--cabe);stroke:#fff;stroke-width:4}
+.love span{position:relative;display:block;padding-top:32px}
+.love:hover{transform:scale(1.08)}
+.love:focus-visible{outline:3px solid var(--kuning)}
+</style>
+</head>
+<body>
+<main>
+  <header class="spanduk"><h1>BAKSO MAS JOYO</h1><p>Urat, telur, halus. Kuah panas!</p></header>
+  <div class="hud">
+    <div>Hari<b class="angka" id="hari"></b></div>
+    <div>Uang<b class="angka" id="uang"></b></div>
+    <div>Waktu<b class="angka" id="waktu"></b></div>
+    <div>Reputasi<b id="nyawa"></b></div>
+  </div>
+  <section class="antrean" id="antrean"></section>
+  <p id="pesan" aria-live="polite"></p>
+  <section class="dapur">
+    <div class="mangkok"><div class="isi" id="isi"></div></div>
+    <div class="bahan" id="bahan"></div>
+    <div class="aksi">
+      <button class="besar buang" id="buang">Buang</button>
+      <button class="besar" id="saji">Sajikan 🍜</button>
+    </div>
+  </section>
+  <a class="love" href="https://saweria.co/KevinSocial" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 100 90" aria-hidden="true"><path d="M50 86C20 64 3 47 3 27 3 13 14 4 27 4c10 0 18 6 23 15C55 10 63 4 73 4c13 0 24 9 24 23 0 20-17 37-47 59Z"/></svg><span>Support<br>Kreator</span></a>
+</main>
+<div class="layar" id="layar"><div><div class="kartu" id="kartu"></div><a class="love" href="https://saweria.co/KevinSocial" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 100 90" aria-hidden="true"><path d="M50 86C20 64 3 47 3 27 3 13 14 4 27 4c10 0 18 6 23 15C55 10 63 4 73 4c13 0 24 9 24 23 0 20-17 37-47 59Z"/></svg><span>Support<br>Kreator</span></a></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+// [ikon, nama, harga jual]
+const BAHAN = [
+  ['🍝','Mie',2000],['🍜','Bihun',2000],['🟤','Halus',4000],['🪨','Urat',5000],
+  ['🥚','Telur',6000],['🟨','Tahu',3000],['🌶️','Sambal',1000],['🥣','Kuah',3000]
+];
+const MUKA = ['👨','👩','🧕','👴','👵','🧑‍🎓','👷','🧒'];
+const UPGRADE = [
+  {id:'kursi', nama:'🪑 Kursi empuk', info:'Pelanggan lebih sabar', harga:40000},
+  {id:'kaldu', nama:'🍲 Kaldu sapi asli', info:'Tip jadi dua kali lipat', harga:70000},
+  {id:'radio', nama:'📻 Radio dangdut', info:'Pelanggan datang lebih ramai', harga:50000}
+];
+let S, tamu, mangkok, pilih, jeda, timer = null;
+
+const rupiah = n => 'Rp' + n.toLocaleString('id-ID');
+const acak = n => Math.floor(Math.random() * n);
+
+function baru(){
+  S = {hari:1, uang:0, nyawa:5, punya:{}};
+  mulaiHari();
+}
+
+function mulaiHari(){
+  clearInterval(timer);
+  S.waktu = 60; S.omzet = 0; S.laku = 0;
+  tamu = [null,null,null]; mangkok = []; pilih = 0; jeda = 0;
+  $('layar').hidden = true;
+  info('Pilih pelanggan, racik pesanannya, lalu sajikan.');
+  datang(); gambar();
+  timer = setInterval(detak, 100);
+}
+
+function datang(){
+  const i = tamu.indexOf(null);
+  if(i < 0) return;
+  const pesanan = [acak(2), 7];              // mie/bihun + kuah
+  const jumlah = 1 + acak(Math.min(1 + S.hari, 4));
+  for(let n = 0; n < jumlah; n++) pesanan.push(2 + acak(5));
+  const sabar = Math.max(14, 30 - S.hari * 2) + (S.punya.kursi ? 8 : 0);
+  tamu[i] = {muka:MUKA[acak(MUKA.length)], pesanan, sabar, maks:sabar};
+  if(!tamu[pilih]) pilih = i;
+}
+
+function detak(){
+  S.waktu -= .1; jeda += .1;
+  let berubah = false;
+  if(jeda > (S.punya.radio ? 3 : 5) || tamu.every(t => !t)){ datang(); jeda = 0; berubah = true; }
+  tamu.forEach((t,i) => {
+    if(!t) return;
+    t.sabar -= .1;
+    if(t.sabar <= 0){ tamu[i] = null; S.nyawa--; berubah = true; info('😤 Pelanggan pergi karena kelamaan!'); }
+  });
+  if(S.nyawa <= 0 || S.waktu <= 0) return selesai();
+  if(berubah) gambarTamu();
+  gambarAngka();
+}
+
+function ringkas(list){
+  return BAHAN.map((b,i) => {
+    const n = list.filter(x => x === i).length;
+    return n ? `<small>${b[0]} ${b[1]}${n > 1 ? ' ×' + n : ''}</small>` : '';
+  }).join('');
+}
+
+function gambarTamu(){
+  $('antrean').innerHTML = tamu.map((t,i) => t
+    ? `<button class="tamu ${i === pilih ? 'pilih' : ''}" data-i="${i}"><div class="muka">${t.muka}</div>${ringkas(t.pesanan)}<div class="bar"><i id="bar${i}"></i></div></button>`
+    : '<div class="kosong">Kursi kosong</div>').join('');
+  gambarAngka();
+}
+
+function gambarAngka(){
+  $('hari').textContent = S.hari;
+  $('uang').textContent = rupiah(S.uang);
+  $('waktu').textContent = Math.max(0, Math.ceil(S.waktu)) + 's';
+  $('nyawa').textContent = '❤️'.repeat(Math.max(0, S.nyawa));
+  tamu.forEach((t,i) => {
+    const bar = $('bar' + i);
+    if(!t || !bar) return;
+    const p = t.sabar / t.maks * 100;
+    bar.style.width = p + '%';
+    bar.style.background = p < 30 ? 'var(--cabe)' : p < 60 ? 'var(--kuning)' : 'var(--daun)';
+  });
+}
+
+function gambar(){
+  $('isi').textContent = mangkok.filter(x => x !== 7).map(x => BAHAN[x][0]).join('');
+  $('isi').classList.toggle('kuah', mangkok.includes(7));
+  gambarTamu();
+}
+
+const info = teks => $('pesan').textContent = teks;
+
+function bunyi(nada){
+  try{
+    bunyi.ctx ||= new AudioContext();
+    const o = bunyi.ctx.createOscillator(), g = bunyi.ctx.createGain();
+    o.frequency.value = nada; g.gain.value = .08;
+    o.connect(g).connect(bunyi.ctx.destination);
+    o.start(); o.stop(bunyi.ctx.currentTime + .1);
+  }catch(e){}
+}
+
+function tambah(i){
+  if(!$('layar').hidden || mangkok.length >= 10) return;
+  mangkok.push(i); bunyi(300 + i * 60); gambar();
+}
+
+function sajikan(){
+  if(!$('layar').hidden) return;
+  const t = tamu[pilih];
+  if(!t) return info('Pilih pelanggan dulu.');
+  if([...mangkok].sort().join() !== [...t.pesanan].sort().join()){
+    t.sabar -= 5; bunyi(120);
+    return info('❌ Pesanan salah! Buang lalu racik ulang.');
+  }
+  const harga = mangkok.reduce((a,x) => a + BAHAN[x][2], 0);
+  const tip = Math.round(t.sabar / t.maks * 5) * 1000 * (S.punya.kaldu ? 2 : 1);
+  S.uang += harga + tip; S.omzet += harga + tip; S.laku++;
+  info(`✅ Mantap! +${rupiah(harga)}, tip ${rupiah(tip)}`);
+  tamu[pilih] = null; mangkok = [];
+  const lain = tamu.findIndex(x => x);
+  if(lain >= 0) pilih = lain;
+  bunyi(880); gambar();
+}
+
+function selesai(){
+  clearInterval(timer);
+  gambarAngka();
+  const tutup = S.nyawa <= 0;
+  $('layar').hidden = false;
+  $('kartu').innerHTML = tutup
+    ? `<h2>Warung tutup 😢</h2><p>Bertahan ${S.hari} hari.</p><button class="besar" onclick="baru()">Buka warung lagi</button>`
+    : `<h2>Hari ${S.hari} selesai!</h2><p>${S.laku} mangkok terjual, omzet ${rupiah(S.omzet)}.<br>Saldo: <b>${rupiah(S.uang)}</b></p>` +
+      UPGRADE.map(u => `<button class="toko" onclick="beli('${u.id}')" ${S.punya[u.id] || S.uang < u.harga ? 'disabled' : ''}>${u.nama} (${S.punya[u.id] ? 'sudah punya' : rupiah(u.harga)})<br><small>${u.info}</small></button>`).join('') +
+      `<button class="besar" onclick="S.hari++;mulaiHari()">Lanjut hari ${S.hari + 1}</button>`;
+}
+
+function beli(id){
+  const u = UPGRADE.find(x => x.id === id);
+  if(S.punya[id] || S.uang < u.harga) return;
+  S.uang -= u.harga; S.punya[id] = true;
+  selesai();
+}
+
+$('bahan').innerHTML = BAHAN.map((b,i) => `<button onclick="tambah(${i})"><span>${b[0]}</span>${i + 1}. ${b[1]}</button>`).join('');
+$('antrean').onpointerdown = e => {
+  const el = e.target.closest('.tamu');
+  if(el){ pilih = +el.dataset.i; gambarTamu(); }
+};
+$('saji').onclick = sajikan;
+$('buang').onclick = () => { mangkok = []; gambar(); };
+document.onkeydown = e => {
+  if(e.key >= '1' && e.key <= '8') tambah(e.key - 1);
+  if(e.key === 'Enter'){ e.preventDefault(); sajikan(); }
+  if(e.key === 'Backspace') $('buang').click();
+};
+
+$('kartu').innerHTML = `<h2>Siap jualan? 🍜</h2><p>Klik pelanggan, racik bakso persis sesuai pesanan (termasuk kuah), lalu sajikan sebelum mereka kesal. Tiap hari 60 detik.</p><p><small>Keyboard: 1–8 bahan, Enter sajikan, Backspace buang</small></p><button class="besar" onclick="baru()">Buka warung</button>`;
+</script>
+</body>
+</html>
